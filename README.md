@@ -305,16 +305,18 @@ Prefer `start_live_channel` / `stop_live_channel`. Aliases `start_antena3_live` 
 | --- | --- | --- | --- |
 | `antena3` | free HLS master (no VAST/IMA) | yes | Pi ≤8 hardcodes this URL; always queues `cast_hls` |
 | `kanal-d` | `stream1.kanald.ro/.../knd-live.m3u8` | yes (CORS `*`) | needs Pi ≥9 for correct cast URL |
-| `digi24` | `edge-ar.rcs-rds.ro/digi24ar/index.m3u8` | **no** (CORS only digi24.ro) | cast-only; never abandon pin on in-page stall |
+| `digi24` | `edge-ar.rcs-rds.ro/digi24ar/index.m3u8` | **no** (CORS only digi24.ro) | cast-only; needs Pi ≥10 + `tv-hls-proxy`; never abandon pin on in-page stall |
 | `realitatea-plus` | `stream.realitatea.net/.../playlist.m3u8` | **no** (CORS only realitatea.net) | cast-only; same as Digi 24 |
 
 Example: `start_live_channel({ "channel": "kanal-d", "minutes": 60 })`. Optional `minutes` (default 60, max 180) auto-returns to rotation.
 
 For in-page-capable channels the TV soft-pins a fullscreen player (`hls.js` when MSE exists; native HLS when MSE is missing). Autoplay starts muted, then unmutes. No `<video controls>`. If that stream never starts (~12s) — or `stop_live_channel` clears the pin — the TV leaves live and resumes rotation (fast poll + `/api/tv/live/abandon`). Cast-only channels show a status message and **must not** abandon or queue `cast_now` on stall — Pi MediaController owns playback.
 
+**Cast-only CORS / Pi HLS proxy (HH-43):** Digi 24 and Realitatea Plus CDN masters refuse Chromecast’s Default Media Receiver (site-restricted `Access-Control-Allow-Origin`). Soft-pin alone shows “player blocat pe CORS”. Durable fix: `tv-hls-proxy.service` on the Pi (`install.sh`) listens on LAN **:8765**, rewrites m3u8 + segments with CORS `*`. Dashboard `cast_hls` enrichment sets `proxy: true` and still sends the **upstream** HTTPS URL; tv-agent **v10+** casts `http://<pi-lan-ip>:8765/hls?u=<upstream>` so Chromecast never hits the raw CDN master. Antena 3 / Kanal D keep the direct URL path.
+
 **Cast JS cache:** `/api/state` includes `buildId` (Vercel commit). The TV soft-reloads when that changes — no Pi recast for ordinary deploys. First boot after a long-lived Cast session may still wait for DashCast `reload_seconds` (or a one-shot `tv-agent` restart) until the new client is loaded once.
 
-**Pi / DashCast / HLS (media switcher):** keep `dashcast_force = false`. Start soft-pins **and** queues Pi `cast_hls` (Antena 3 always; other channels only when heartbeat `version` ≥ **9**, else old Pi would cast the Antena 3 URL). tv-agent **v9+** reads `url`/`title` from the command (dashboard enriches from the live pin) and casts via hardened `pychromecast` `MediaController`, verifies `PLAYING`/`BUFFERING`, and on failure **quits the media app and restores DashCast**. `stop_live_channel` always queues `cast_now`. Heartbeat `version` on `/remote/system` should show `9` after the Pi update.
+**Pi / DashCast / HLS (media switcher):** keep `dashcast_force = false`. Start soft-pins **and** queues Pi `cast_hls` (Antena 3 always; Kanal D when heartbeat `version` ≥ **9**; Digi 24 / Realitatea Plus when ≥ **10** with `tv-hls-proxy` active — else old Pi would cast the wrong URL or fail CORS). tv-agent **v9+** reads `url`/`title` from the command; **v10+** honors `proxy` via the LAN HLS proxy. Cast uses hardened `pychromecast` `MediaController`, verifies `PLAYING`/`BUFFERING`, and on failure **quits the media app and restores DashCast**. `stop_live_channel` always queues `cast_now`. Heartbeat `version` on `/remote/system` should show `10` after the Pi update; `systemctl is-active tv-hls-proxy` should be `active`.
 
 **Why not catt / custom receiver:** `catt` uses the same Default Media Receiver; a custom Cast receiver needs a developer app + hosted page. The safer MediaController path (verify + auto-restore) is what we ship.
 
@@ -329,7 +331,7 @@ Hard rules from pychromecast `DashCastController` / AlexxIT DashCast:
 - **`dashcast_reload_seconds = 1800`** (or 300–540 if Cast idle-timeouts are aggressive) with `force=false` for soft page reload. Leave `dashboard_refresh_seconds = 0` — that path is a Pi re-cast for `force=true` only.
 - Stuck views are a client/rotation bug — fix soft advance, do not “un-stick” with DashCast relaunch.
 
-After pulling a new `pi-agent`, restart `tv-agent` **only when no live channel is mid-cast** (updating mid-Antena 3 would interrupt). Heartbeat `version` should read `9` or newer on `/remote/system` for multi-channel HLS URLs. No token values belong in git.
+After pulling a new `pi-agent`, run `sudo ./install.sh` (enables `tv-agent` + `tv-hls-proxy`). Restart `tv-agent` **only when no live channel is mid-cast** (updating mid-live would interrupt). Heartbeat `version` should read `10` or newer on `/remote/system` for cast-only proxy support. No token values belong in git.
 
 Victorii layout/hide updates are allowed on sample and system cards; integration-sourced rows stay refused. A priority needs a one-line reason and expires at the end of the day in Europe/Bucharest unless another time is sent. A manual priority wins. `route_inbox_item` creates an event only when the text has a date and a time. Otherwise it creates a task, or leaves the item as needs review when the destination is unclear. A win or progress card needs `evidence` such as `task:done:<id>`. `undo` restores one of the last 50 assistant writes, and it refuses when a later manual edit is holding that row. `/remote/system` lists those writes and can undo one.
 

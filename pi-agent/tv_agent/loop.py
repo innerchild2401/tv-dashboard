@@ -49,11 +49,13 @@ def run_once(step_input: LoopInput) -> None:
     decided = plan(memory, sight, step_input.commands, settings, step_input.now, step_input.expected_url)
     if decided.play_hls and step_input.play_hls is not None:
         try:
-            kwargs: dict[str, str] = {}
+            kwargs: dict[str, object] = {}
             if decided.play_hls_url:
                 kwargs["url"] = decided.play_hls_url
             if decided.play_hls_title:
                 kwargs["title"] = decided.play_hls_title
+            if decided.play_hls_proxy:
+                kwargs["proxy"] = True
             step_input.play_hls(**kwargs)
         except Exception:
             # Never leave a dead Default Media Receiver: clear hands-off and restore DashCast.

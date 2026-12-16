@@ -1,6 +1,6 @@
 import { createServiceClient, databaseConfigured } from "@/lib/db/server";
 import { ro } from "@/i18n/ro";
-import { LIVE_CHANNELS, liveChannelFromViewId } from "@/lib/live/channels";
+import { LIVE_CHANNELS, liveChannelFromViewId, type LiveChannel } from "@/lib/live/channels";
 import {
   memoryAppendLog,
   memoryLog,
@@ -23,6 +23,18 @@ import {
   type QueuedCommand,
 } from "@/lib/pi/watch";
 import { readControl } from "@/lib/remote/store";
+
+/** Pure enrich for cast_hls — attach upstream URL/title and proxy flag for cast-only. */
+export function enrichCastHlsCommand(command: QueuedCommand, channel: LiveChannel): QueuedCommand {
+  if (command.kind !== "cast_hls") return command;
+  const needsProxy = channel.inPageOk === false;
+  return {
+    ...command,
+    url: channel.streamUrl,
+    title: channel.label,
+    ...(needsProxy ? { proxy: true as const } : {}),
+  };
+}
 
 function devMemory(): boolean {
   return !databaseConfigured() && process.env.NODE_ENV !== "production";
@@ -109,7 +121,11 @@ export async function pullCommands(now = new Date()): Promise<QueuedCommand[]> {
   return taken;
 }
 
-/** Attach current live pin stream URL/title so Pi ≥9 casts the right channel. */
+/**
+ * Attach current live pin stream URL/title so Pi ≥9 casts the right channel.
+ * Cast-only (`inPageOk: false`) sets `proxy: true` — Pi ≥10 rewrites to the LAN
+ * HLS CORS proxy before MediaController (never cast the raw CDN master).
+ */
 async function enrichCastHls(commands: QueuedCommand[]): Promise<QueuedCommand[]> {
   if (!commands.some((command) => command.kind === "cast_hls")) return commands;
   let channel = LIVE_CHANNELS.antena3;
@@ -119,11 +135,7 @@ async function enrichCastHls(commands: QueuedCommand[]): Promise<QueuedCommand[]
   } catch {
     // Fall back to Antena 3 URL — matches Pi hardcoded default.
   }
-  return commands.map((command) =>
-    command.kind === "cast_hls"
-      ? { ...command, url: channel.streamUrl, title: channel.label }
-      : command,
-  );
+  return commands.map((command) => enrichCastHlsCommand(command, channel));
 }
 
 export async function queueCommand(

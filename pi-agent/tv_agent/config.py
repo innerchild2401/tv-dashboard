@@ -26,6 +26,8 @@ class Config:
     dashcast_reload_seconds: int = 1800
     # When force is true (no DashCast reload), re-cast the same URL on this interval (0 = off).
     dashboard_refresh_seconds: int = 0
+    # LAN HLS CORS proxy port (tv-hls-proxy.service). Chromecast fetches http://<pi>:<port>/hls?u=…
+    hls_proxy_port: int = 8765
 
     def settings(self) -> Settings:
         refresh = self.dashboard_refresh_seconds
@@ -80,6 +82,7 @@ def parse_config(text: str) -> Config:
         dashcast_force=_flag(values.get("dashcast_force"), False),
         dashcast_reload_seconds=_number_or_zero(values.get("dashcast_reload_seconds"), 1800),
         dashboard_refresh_seconds=_number_or_zero(values.get("dashboard_refresh_seconds"), 0),
+        hls_proxy_port=_number(values.get("hls_proxy_port"), 8765),
     )
 
 

@@ -148,7 +148,9 @@ function jsonRequest(path: string, body: unknown, token?: string, method = "POST
 
 function sessionRequest(path: string, body: unknown): Request {
   const headers = new Headers({ "content-type": "application/json" });
-  headers.set("cookie", `${SESSION_COOKIE}=${signSession("test-session-secret", now.getTime())}`);
+  // Sign against wall clock — verifySession uses Date.now(); a frozen fixture `now`
+  // older than SESSION_MS makes every remote route 401 (time-bomb after ~30 days).
+  headers.set("cookie", `${SESSION_COOKIE}=${signSession("test-session-secret")}`);
   return new Request(`http://local${path}`, { method: "POST", headers, body: JSON.stringify(body) });
 }
 

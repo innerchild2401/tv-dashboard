@@ -117,13 +117,13 @@ export const LIVE_DESIGN = {
     "MUST NOT be in the default rotation. Start only when Alex asks via MCP.",
     "Prefer start_live_channel({ channel, minutes? }). Channels: antena3 | kanal-d | digi24 | realitatea-plus.",
     "start_antena3_live / stop_antena3_live remain as aliases (Antena 3 start / any live stop).",
-    "Soft-pin in-page (secondary when CORS allows) + Pi cast_hls for native Chromecast media + volume (tv-agent ≥9 for non-Antena URLs).",
+    "Soft-pin in-page (secondary when CORS allows) + Pi cast_hls for native Chromecast media + volume (tv-agent ≥9 for non-Antena URLs; ≥10 + tv-hls-proxy for cast-only).",
     "Pi path: pychromecast MediaController — verify PLAYING/BUFFERING, set audible volume; on failure quit media and restore DashCast (never leave Cast dead).",
-    "digi24 & realitatea-plus are cast-only (CORS blocks in-page hls.js). Never abandon the pin or quit MediaController when the in-page player stalls for those.",
+    "digi24 & realitatea-plus are cast-only (CDN CORS blocks in-page hls.js AND raw DMR). Dashboard sets cast_hls.proxy=true; Pi casts http://<lan>:8765/hls?u=<upstream> (CORS *). Never abandon the pin or quit MediaController when the in-page player stalls for those.",
     "kanal-d allows in-page (CORS *). antena3 uses free HLS master only (no VAST/IMA iframe). Never show video controls.",
     "In-page (when allowed) starts muted for autoplay policy, then unmutes. On-screen diag shows buildId + host + err.",
     "If an in-page-capable stream never starts (~12s) the TV abandons the pin. stop_live_channel clears the pin and queues cast_now (quit media → DashCast retries).",
-    "Pi: keep dashcast_force=false. Heartbeat version should be 9+ for multi-channel URLs. TV soft-reloads when /api/state buildId changes.",
+    "Pi: keep dashcast_force=false. Heartbeat version 9+ for multi-channel URLs; 10+ with tv-hls-proxy active for digi24 / realitatea-plus. TV soft-reloads when /api/state buildId changes.",
   ],
 };
 

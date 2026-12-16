@@ -27,3 +27,7 @@ discovery_timeout_seconds = 5
 dashcast_force = false
 dashcast_reload_seconds = 1800
 dashboard_refresh_seconds = 0
+
+# LAN HLS CORS proxy (tv-hls-proxy.service) for cast-only channels (digi24 / realitatea-plus).
+# Chromecast fetches http://<pi-lan-ip>:<port>/hls?u=<upstream>. Keep in sync with the unit.
+hls_proxy_port = 8765

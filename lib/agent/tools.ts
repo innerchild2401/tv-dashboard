@@ -48,10 +48,12 @@ import { parseVisionDraft, suggestVisionPresentation, type VisionLayoutDraft, ty
 import { ROTATE_CONTROL, type DisplayControl } from "@/lib/remote/hold";
 import { packVisionCards } from "@/lib/views/pack";
 import {
+  LIVE_CAST_PROXY_MIN_VERSION,
   LIVE_CAST_URL_MIN_VERSION,
   LIVE_CHANNEL_IDS,
   isLiveChannelId,
   liveChannel,
+  piSupportsLiveCastProxy,
   piSupportsLiveCastUrl,
   type LiveChannelId,
 } from "@/lib/live/channels";
@@ -379,7 +381,7 @@ export const TOOL_CATALOG: { name: ToolName; title: string; description: string;
     name: "start_live_channel",
     title: "Start live TV channel",
     description:
-      "On-demand only: soft-pin a live channel AND queue Pi cast_hls (Default Media Receiver via MediaController). channel: antena3 | kanal-d | digi24 | realitatea-plus. MUST NOT be in default rotation. Digi 24 & Realitatea Plus are cast-only (CORS blocks in-page). Prefer after Alex asks. Optional minutes (default 60, max 180). Non-Antena 3 needs tv-agent ≥9 for the correct stream URL.",
+      "On-demand only: soft-pin a live channel AND queue Pi cast_hls (Default Media Receiver via MediaController). channel: antena3 | kanal-d | digi24 | realitatea-plus. MUST NOT be in default rotation. Digi 24 & Realitatea Plus are cast-only (CORS) — need tv-agent ≥10 + tv-hls-proxy (:8765) so Chromecast gets CORS *. Prefer after Alex asks. Optional minutes (default 60, max 180). Kanal D needs tv-agent ≥9 for the correct stream URL.",
     input: liveChannelStartInput,
   },
   {
@@ -731,7 +733,7 @@ function schemaOf(): Outcome {
           channels: LIVE_CHANNEL_IDS,
           tools: ["start_live_channel", "stop_live_channel", "start_antena3_live", "stop_antena3_live"],
           description:
-            "On-demand live TV (antena3, kanal-d, digi24, realitatea-plus). Not in default rotation. Soft in-page pin (secondary when CORS allows) + Pi cast_hls native media (tv-agent ≥9 for non-Antena URLs). digi24 & realitatea-plus are cast-only (CORS). stop_live_channel / stop_antena3_live queues cast_now. Free HLS only (no VAST/IMA page iframe).",
+            "On-demand live TV (antena3, kanal-d, digi24, realitatea-plus). Not in default rotation. Soft in-page pin (secondary when CORS allows) + Pi cast_hls native media (tv-agent ≥9 for non-Antena URLs; ≥10 + tv-hls-proxy for digi24 / realitatea-plus). digi24 & realitatea-plus are cast-only (CORS) — never abandon MediaController on in-page stall. stop_live_channel / stop_antena3_live queues cast_now. Free HLS only (no VAST/IMA page iframe).",
           example: { channel: "kanal-d", minutes: 60 },
         },
         home: {
@@ -1680,20 +1682,26 @@ async function startLiveChannel(store: AgentStore, args: unknown, now: Date): Pr
   }
 
   // Antena 3: always queue cast_hls (Pi ≤8 hardcodes that URL).
-  // Other channels: only when Pi ≥9 understands command.url — otherwise old Pi would cast Antena 3.
+  // Other in-page channels: Pi ≥9 understands command.url.
+  // Cast-only (CORS): Pi ≥10 + tv-hls-proxy — enrich sets proxy:true; Pi casts LAN proxy URL.
   let queueCast = channelId === "antena3";
   if (!queueCast) {
     try {
       const pi = await readPi();
       const version = pi.status?.version ?? null;
-      if (piSupportsLiveCastUrl(version)) {
+      const needsProxy = !channel.inPageOk;
+      const ok = needsProxy ? piSupportsLiveCastProxy(version) : piSupportsLiveCastUrl(version);
+      if (ok) {
         queueCast = true;
       } else {
+        const min = needsProxy ? LIVE_CAST_PROXY_MIN_VERSION : LIVE_CAST_URL_MIN_VERSION;
         warnings.push(
-          `Pi tv-agent ${version ?? "unknown"} < ${LIVE_CAST_URL_MIN_VERSION} — cast_hls not queued for ${channelId} (would play Antena 3). Update Pi after current live ends.`,
+          needsProxy
+            ? `Pi tv-agent ${version ?? "unknown"} < ${min} — cast_hls not queued for ${channelId} (needs LAN HLS CORS proxy). Update Pi (install.sh → tv-agent + tv-hls-proxy) after current live ends.`
+            : `Pi tv-agent ${version ?? "unknown"} < ${min} — cast_hls not queued for ${channelId} (would play Antena 3). Update Pi after current live ends.`,
         );
-        if (!channel.inPageOk) {
-          warnings.push("cast-only channel needs Pi ≥9 — soft pin alone will not show video on the TV");
+        if (needsProxy) {
+          warnings.push("cast-only channel needs Pi ≥10 + tv-hls-proxy — soft pin alone will not show video on the TV");
         }
       }
     } catch {
@@ -1708,6 +1716,10 @@ async function startLiveChannel(store: AgentStore, args: unknown, now: Date): Pr
         channel.inPageOk
           ? "Pi cast_hls was not queued — in-page player only"
           : "Pi cast_hls was not queued — cast-only channel will stay dark until Pi is reachable",
+      );
+    } else if (!channel.inPageOk) {
+      warnings.push(
+        "queued cast_hls with proxy:true — Pi MediaController uses LAN :8765 CORS proxy (not raw CDN master)",
       );
     } else {
       warnings.push("queued cast_hls for Pi MediaController (verify + volume; DashCast restore on fail)");
