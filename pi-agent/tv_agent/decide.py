@@ -9,7 +9,8 @@ IDLE_APP_ID = "E8C28D3C"
 DASH_APP_ID = "84912283"
 MEDIA_APP_ID = "CC1AD845"  # Default Media Receiver (cast_hls)
 # Bump when cast-matching / no-flash rules change so /remote/system shows the Pi got the update.
-AGENT_VERSION = "9"
+# v10: LAN HLS CORS proxy for cast-only channels (digi24 / realitatea-plus).
+AGENT_VERSION = "10"
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,8 @@ class Command:
     # Optional HLS master + title for cast_hls (dashboard enriches from live pin).
     url: str | None = None
     title: str | None = None
+    # True for cast-only (CORS) channels — MediaController must use the LAN HLS proxy.
+    proxy: bool = False
 
 
 @dataclass
@@ -68,6 +71,7 @@ class Step:
     play_hls_minutes: int = 60
     play_hls_url: str | None = None
     play_hls_title: str | None = None
+    play_hls_proxy: bool = False
     # True for explicit cast_now: quit foreign apps (esp. DMR) and retry DashCast.
     cast_recover: bool = False
     heartbeat: bool = False
@@ -152,6 +156,7 @@ def plan(
     play_hls_minutes = 60
     play_hls_url: str | None = None
     play_hls_title: str | None = None
+    play_hls_proxy = False
     restart = False
     for command in commands:
         if command.kind == "restart_service":
@@ -175,6 +180,7 @@ def plan(
                 play_hls_url = command.url.strip()
             if isinstance(command.title, str) and command.title.strip():
                 play_hls_title = command.title.strip()[:80]
+            play_hls_proxy = bool(command.proxy)
             # Do not set hands_off until media actually plays — a failed DMR
             # launch must not block DashCast recovery for up to 60 minutes.
             _reset_idle(memory)
@@ -185,6 +191,7 @@ def plan(
         play_hls = False
         play_hls_url = None
         play_hls_title = None
+        play_hls_proxy = False
 
     if not sight.looked:
         _freeze_idle(memory, now)
@@ -245,6 +252,7 @@ def plan(
         play_hls_minutes=play_hls_minutes,
         play_hls_url=play_hls_url if will_play else None,
         play_hls_title=play_hls_title if will_play else None,
+        play_hls_proxy=play_hls_proxy if will_play else False,
         cast_recover=forced and sight.found,
         heartbeat=now - memory.last_heartbeat >= settings.heartbeat_seconds,
         restart=restart,

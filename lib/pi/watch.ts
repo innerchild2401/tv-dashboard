@@ -43,10 +43,15 @@ export type QueuedCommand = {
   id: string;
   kind: CommandKind;
   minutes: number | null;
-  /** HLS master URL for cast_hls (Pi ≥9). Omitted for other commands. */
+  /** Upstream HLS master URL for cast_hls (Pi ≥9). Omitted for other commands. */
   url?: string | null;
   /** Media title for Default Media Receiver (Pi ≥9). */
   title?: string | null;
+  /**
+   * When true, Pi casts via LAN HLS proxy (`http://<pi>:8765/hls?u=…`) so Chromecast
+   * gets CORS `*` — required for cast-only channels (digi24 / realitatea-plus). Pi ≥10.
+   */
+  proxy?: boolean;
 };
 
 export type SystemWrite = {

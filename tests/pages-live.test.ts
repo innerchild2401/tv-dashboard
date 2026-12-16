@@ -5,8 +5,14 @@ import { executeTool } from "../lib/agent/tools";
 import { viewDesignPayload } from "../lib/agent/design";
 import { LIVE_VIEW_ID } from "../i18n/ro";
 import { ANTENA3_STREAM_URL } from "../lib/live/antena3";
-import { LIVE_CHANNELS } from "../lib/live/channels";
+import {
+  LIVE_CAST_PROXY_MIN_VERSION,
+  LIVE_CHANNELS,
+  piSupportsLiveCastProxy,
+  piSupportsLiveCastUrl,
+} from "../lib/live/channels";
 import { probeHlsUrl } from "../lib/live/playback";
+import { enrichCastHlsCommand } from "../lib/pi/store";
 import { isControlViewId, isViewId } from "../lib/remote/config";
 import { buildTvState } from "../lib/state/build";
 import { sampleSnapshot } from "../lib/state/sample";
@@ -96,6 +102,31 @@ describe("custom pages and live TV", () => {
     const stop = await executeTool("stop_live_channel", {}, { store, now });
     assert.equal(stop.ok, true);
     assert.equal((await store.control()).mode, "rotate");
+  });
+
+  it("enriches cast_hls with proxy:true for cast-only channels only", () => {
+    const base = { id: "1", kind: "cast_hls" as const, minutes: 30 };
+    const kanal = enrichCastHlsCommand(base, LIVE_CHANNELS["kanal-d"]);
+    assert.equal(kanal.url, LIVE_CHANNELS["kanal-d"].streamUrl);
+    assert.equal(kanal.title, LIVE_CHANNELS["kanal-d"].label);
+    assert.equal(kanal.proxy, undefined);
+
+    const realitatea = enrichCastHlsCommand(base, LIVE_CHANNELS["realitatea-plus"]);
+    assert.equal(realitatea.url, LIVE_CHANNELS["realitatea-plus"].streamUrl);
+    assert.equal(realitatea.proxy, true);
+
+    const digi = enrichCastHlsCommand(base, LIVE_CHANNELS.digi24);
+    assert.equal(digi.proxy, true);
+    assert.equal(LIVE_CAST_PROXY_MIN_VERSION, 10);
+    assert.equal(piSupportsLiveCastUrl("9"), true);
+    assert.equal(piSupportsLiveCastProxy("9"), false);
+    assert.equal(piSupportsLiveCastProxy("10"), true);
+  });
+
+  it("documents cast-only proxy in live design", () => {
+    const live = viewDesignPayload("antena3");
+    const rules = (live.view && "rules" in live.view ? live.view.rules : []) as string[];
+    assert.ok(rules.some((rule) => /proxy|8765|tv-hls-proxy/i.test(rule)));
   });
 
   it("lets /api/state read live pins (control view ids include overlay)", () => {

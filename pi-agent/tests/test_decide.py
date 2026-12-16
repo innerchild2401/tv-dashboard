@@ -257,6 +257,25 @@ class WatchdogTest(unittest.TestCase):
         )
         self.assertEqual(hls, [{"now": 0, "url": url, "title": "Kanal D Live"}])
 
+    def test_cast_hls_passes_proxy_flag_for_cast_only(self):
+        showing = Sight(looked=True, found=True, app_id=DASH_APP_ID, app_name="DashCast", dash_url=URL)
+        hls = []
+        memory = Memory()
+        url = "https://stream.realitatea.net/realitatea/plus_md/ts:playlist.m3u8"
+        tick(
+            memory,
+            0,
+            showing,
+            [Command("1", "cast_hls", 30, url=url, title="Realitatea Plus Live", proxy=True)],
+            [],
+            [],
+            hls=hls,
+        )
+        self.assertEqual(
+            hls,
+            [{"now": 0, "url": url, "title": "Realitatea Plus Live", "proxy": True}],
+        )
+
     def test_cast_hls_holds_through_backdrop_until_pin_expiry(self):
         dash = Sight(looked=True, found=True, app_id=DASH_APP_ID, app_name="DashCast", dash_url=URL)
         media = Sight(looked=True, found=True, app_id="CC1AD845", app_name="Default Media Receiver")
@@ -356,6 +375,7 @@ class WatchdogTest(unittest.TestCase):
         self.assertEqual(config.server_url, "https://tv-dashboard-sigma-one.vercel.app")
         self.assertEqual(config.dashcast_force, False)
         self.assertEqual(config.dashcast_reload_seconds, 1800)
+        self.assertEqual(config.hls_proxy_port, 8765)
         self.assertEqual(config.settings(), Settings(dashboard_refresh_seconds=0))
         self.assertEqual(config.problems(), ["pi_token", "tv_token", "chromecast"])
         filled = example.replace('pi_token = ""', 'pi_token = "pi-value"', 1)

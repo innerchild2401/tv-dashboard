@@ -48,6 +48,7 @@ chown root:tv-agent /etc/tv-agent.toml
 chmod 640 /etc/tv-agent.toml
 
 install -m 644 "$SRC/tv-agent.service" /etc/systemd/system/tv-agent.service
+install -m 644 "$SRC/tv-hls-proxy.service" /etc/systemd/system/tv-hls-proxy.service
 systemctl daemon-reload
 
 if command -v timedatectl >/dev/null 2>&1; then
@@ -60,13 +61,21 @@ if command -v systemctl >/dev/null 2>&1; then
   systemctl restart systemd-journald || true
 fi
 
+# HLS CORS proxy is always safe to enable (no Cast). Stop ephemeral HH-41 unit if present.
+if systemctl list-unit-files hh41-hls-proxy.service >/dev/null 2>&1; then
+  systemctl disable --now hh41-hls-proxy.service 2>/dev/null || true
+fi
+systemctl enable --now tv-hls-proxy
+
 TOKEN=$(sed -n 's/^pi_token *= *"\{0,1\}\([^"#]*\)"\{0,1\}.*/\1/p' /etc/tv-agent.toml | head -n 1 | tr -d '[:space:]')
 if [ -z "$TOKEN" ]; then
   unset TOKEN
   echo "Edit /etc/tv-agent.toml, then run: sudo systemctl enable --now tv-agent"
+  echo "tv-hls-proxy is already enabled (LAN :8765 CORS * for cast-only channels)."
   exit 0
 fi
 unset TOKEN
 
 systemctl enable --now tv-agent
+systemctl --no-pager --lines=12 status tv-hls-proxy || true
 systemctl --no-pager --lines=20 status tv-agent || true

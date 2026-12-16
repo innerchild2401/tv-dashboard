@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import socket
 import threading
 import time
 import uuid
 
 from tv_agent.config import Config
 from tv_agent.decide import DASH_APP_ID, IDLE_APP_ID, Sight
+from tv_agent.hls_proxy import DEFAULT_PORT as HLS_PROXY_DEFAULT_PORT
+from tv_agent.hls_proxy import proxy_playlist_url
 
 log = logging.getLogger("tv_agent")
 
@@ -94,6 +97,9 @@ def play_hls(
     config: Config,
     url: str = ANTENA3_HLS_URL,
     title: str = "Antena 3 Live",
+    *,
+    proxy: bool = False,
+    lan_ip: str | None = None,
 ) -> None:
     """Cast a live HLS master as native media with volume, then hold the sender session.
 
@@ -115,11 +121,15 @@ def play_hls(
 
     HH-36: ``url`` / ``title`` come from the dashboard cast_hls command so Kanal D,
     Digi 24, Realitatea Plus, and Antena 3 share one MediaController path.
+
+    HH-43: cast-only channels (``proxy=True``) cast the LAN HLS proxy URL so
+    Chromecast gets CORS ``*`` instead of the CDN's site-restricted origin.
     """
     stop_media_session()
     cast, browser = _connect(config)
     transferred = False
     media_title = (title or "TV Live").strip()[:80] or "TV Live"
+    media_url = _cast_media_url(config, url, proxy=proxy, lan_ip=lan_ip)
     try:
         if cast is None:
             raise RuntimeError("chromecast not found")
@@ -127,7 +137,7 @@ def play_hls(
         cast.wait(timeout=timeout)
         # application/x-mpegURL is what Chromecast expects for HLS live.
         cast.media_controller.play_media(
-            url,
+            media_url,
             "application/x-mpegURL",
             stream_type="LIVE",
             autoplay=True,
@@ -143,6 +153,48 @@ def play_hls(
     finally:
         if not transferred:
             _close(cast, browser)
+
+
+def _cast_media_url(
+    config: Config,
+    url: str,
+    *,
+    proxy: bool,
+    lan_ip: str | None,
+) -> str:
+    """Return the URL Chromecast should fetch (LAN proxy for cast-only channels)."""
+    cleaned = (url or "").strip() or ANTENA3_HLS_URL
+    if not proxy:
+        return cleaned
+    ip = (lan_ip or "").strip() or _lan_ip() or ""
+    if not ip:
+        raise RuntimeError("hls proxy needs lan ip")
+    port = int(getattr(config, "hls_proxy_port", HLS_PROXY_DEFAULT_PORT) or HLS_PROXY_DEFAULT_PORT)
+    proxied = proxy_playlist_url(ip, cleaned, port)
+    log.info("cast_hls: proxying via %s (upstream host %s)", proxied.split("?", 1)[0], _host_of(cleaned))
+    return proxied
+
+
+def _host_of(url: str) -> str:
+    try:
+        from urllib.parse import urlsplit
+
+        return urlsplit(url).netloc or "?"
+    except Exception:
+        return "?"
+
+
+def _lan_ip() -> str | None:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("192.0.2.1", 9))
+        address = sock.getsockname()[0]
+    except OSError:
+        return None
+    else:
+        return address if isinstance(address, str) else None
+    finally:
+        sock.close()
 
 
 def _ensure_audible_volume(cast) -> None:

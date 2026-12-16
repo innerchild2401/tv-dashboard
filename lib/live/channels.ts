@@ -44,9 +44,9 @@ export const LIVE_CHANNELS: Record<LiveChannelId, LiveChannel> = {
     label: "Digi 24 Live",
     pageUrl: "https://www.digi24.ro/",
     streamUrl: "https://edge-ar.rcs-rds.ro/digi24ar/index.m3u8",
-    // CORS only https://www.digi24.ro — in-page hls.js fails; DMR cast OK.
+    // CORS only https://www.digi24.ro — in-page hls.js fails; DMR needs Pi HLS proxy (v10+).
     inPageOk: false,
-    hint: "Doar Chromecast nativ (CORS blochează playerul din pagină)",
+    hint: "Doar Chromecast nativ via proxy Pi (CORS blochează playerul din pagină)",
   },
   "realitatea-plus": {
     id: "realitatea-plus",
@@ -56,12 +56,15 @@ export const LIVE_CHANNELS: Record<LiveChannelId, LiveChannel> = {
     streamUrl: "https://stream.realitatea.net/realitatea/plus_md/ts:playlist.m3u8",
     // CORS only https://www.realitatea.net — same caveat as Digi 24.
     inPageOk: false,
-    hint: "Doar Chromecast nativ (CORS blochează playerul din pagină)",
+    hint: "Doar Chromecast nativ via proxy Pi (CORS blochează playerul din pagină)",
   },
 };
 
 /** Pi tv-agent must be ≥ this to honor per-channel stream URLs on cast_hls. */
 export const LIVE_CAST_URL_MIN_VERSION = 9;
+
+/** Pi tv-agent + tv-hls-proxy must be ≥ this for cast-only (CORS) channels. */
+export const LIVE_CAST_PROXY_MIN_VERSION = 10;
 
 export function isLiveChannelId(value: string | null | undefined): value is LiveChannelId {
   return Boolean(value && (LIVE_CHANNEL_IDS as readonly string[]).includes(value));
@@ -85,6 +88,11 @@ export function piAgentMajorVersion(version: string | null | undefined): number 
 
 export function piSupportsLiveCastUrl(version: string | null | undefined): boolean {
   return piAgentMajorVersion(version) >= LIVE_CAST_URL_MIN_VERSION;
+}
+
+/** Cast-only channels need the LAN HLS CORS proxy (tv-agent v10 + tv-hls-proxy). */
+export function piSupportsLiveCastProxy(version: string | null | undefined): boolean {
+  return piAgentMajorVersion(version) >= LIVE_CAST_PROXY_MIN_VERSION;
 }
 
 /** CSP media/connect hosts for every known live stream origin. */
