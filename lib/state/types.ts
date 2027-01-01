@@ -92,12 +92,24 @@ export type SnapshotRecap = {
   expiresAt: string | null;
 };
 
+export type SnapshotResolution = {
+  id: string;
+  personId: "alex" | "andreea" | "zian";
+  category: "personal" | "profesional" | "familial";
+  slot: number;
+  text: string;
+  emoji: string | null;
+  progress: number;
+  externalId: string | null;
+};
+
 export type Snapshot = {
   config: DashboardConfig;
   events: SnapshotEvent[];
   tasks: SnapshotTask[];
   shopping: SnapshotShopping[];
   messages: SnapshotMessage[];
+  resolutions: SnapshotResolution[];
   cards: SnapshotCard[];
   spotlights: SnapshotSpotlight[];
   recap: SnapshotRecap | null;
@@ -221,26 +233,46 @@ export type LiveModel = {
   inPageOk: boolean;
 };
 
-export type HomeStickyKind = "task" | "shopping" | "message";
-
-export type HomeSticky = {
+export type ResolutionCard = {
   id: string;
-  kind: HomeStickyKind;
-  kindLabel: string;
-  color: HomeStickyColor;
-  tilt: number;
+  slot: number;
+  empty: boolean;
   text: string;
+  emoji: string;
+  progress: number;
   done: boolean;
-  meta: string | null;
-  person: PersonChip | null;
 };
 
-export type HomeDensity = "roomy" | "cozy" | "packed";
+export type ResolutionColumn = {
+  id: "personal" | "profesional" | "familial";
+  label: string;
+  percent: number;
+  cards: ResolutionCard[];
+};
+
+export type ResolutionPersonPage = {
+  id: "alex" | "andreea" | "zian";
+  name: string;
+  emoji: string;
+  color: string;
+  panel: string;
+  ring: string;
+  total: number;
+  done: number;
+  filled: number;
+  doneLabel: string;
+  progressLabel: string;
+  columns: ResolutionColumn[];
+};
 
 export type HomeModel = {
-  stickies: HomeSticky[];
-  density: HomeDensity;
-  inboxWaiting: number;
+  title: string;
+  year: number;
+  people: ResolutionPersonPage[];
+  daysLeft: number;
+  daysLeftLabel: string;
+  cheer: string;
+  sample: boolean;
   emptyLabel: string | null;
 };
 

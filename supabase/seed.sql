@@ -6,7 +6,7 @@ insert into public.config (id, theme, people, views, profiles, quiet_hours, loca
 values (
   1,
   '{"mode":"dark","accent":"teal","fonts":{"body":"Inter","display":"Space Grotesk"}}'::jsonb,
-  '[{"id":"alex","name":"Alex","color":"#7AA7FF"}]'::jsonb,
+  '[{"id":"alex","name":"Alex","color":"#F5C542"},{"id":"andreea","name":"Andreea","color":"#FF6BB5"},{"id":"zian","name":"Zian","color":"#3DDC97"}]'::jsonb,
   '[
     {"id":"today","enabled":true,"order":1,"dwellSeconds":120,"weight":1},
     {"id":"week","enabled":true,"order":2,"dwellSeconds":120,"weight":1},
@@ -378,3 +378,24 @@ select
 from (
   select (date_trunc('day', now() at time zone 'Europe/Bucharest') at time zone 'Europe/Bucharest') as day_start
 ) as bounds;
+
+
+-- Sample resolutions matching the approved mockups. Clear with delete_resolution.
+insert into public.resolutions (id, person_id, category, slot, text, emoji, progress, source, locked, external_id)
+values
+  ('b0000001-2027-4111-8111-000000000001', 'alex', 'personal', 1, 'Citesc 12 cărți', '📚', 10, 'assistant', false, 'res-sample-alex-personal-1'),
+  ('b0000002-2027-4111-8111-000000000002', 'alex', 'personal', 2, 'Două alergări săptămânal', '🏃', 5, 'assistant', false, 'res-sample-alex-personal-2'),
+  ('b0000003-2027-4111-8111-000000000003', 'alex', 'personal', 3, 'Învăț o abilitate nouă', '🧩', 100, 'assistant', false, 'res-sample-alex-personal-3'),
+  ('b0000004-2027-4111-8111-000000000004', 'alex', 'personal', 4, 'Desenez în weekend', '🎨', 0, 'assistant', false, 'res-sample-alex-personal-4'),
+  ('b0000005-2027-4111-8111-000000000005', 'alex', 'personal', 5, 'Explorăm locuri noi', '🥾', 15, 'assistant', false, 'res-sample-alex-personal-5'),
+  ('b0000006-2027-4111-8111-000000000006', 'alex', 'profesional', 1, 'Notez idei noi', '💡', 20, 'assistant', false, 'res-sample-alex-profesional-1'),
+  ('b0000007-2027-4111-8111-000000000007', 'alex', 'profesional', 2, 'Urmez un curs nou', '🎓', 10, 'assistant', false, 'res-sample-alex-profesional-2'),
+  ('b0000008-2027-4111-8111-000000000008', 'alex', 'profesional', 3, 'Construiesc un proiect', '🛠️', 5, 'assistant', false, 'res-sample-alex-profesional-3'),
+  ('b0000009-2027-4111-8111-000000000009', 'alex', 'profesional', 4, 'Învăț instrumente noi', '💻', 15, 'assistant', false, 'res-sample-alex-profesional-4'),
+  ('b0000010-2027-4111-8111-000000000010', 'alex', 'profesional', 5, 'Împărtășesc cunoștințe', '🤝', 0, 'assistant', false, 'res-sample-alex-profesional-5'),
+  ('b0000011-2027-4111-8111-000000000011', 'alex', 'familial', 1, 'Seară de jocuri în familie', '🎲', 20, 'assistant', false, 'res-sample-alex-familial-1'),
+  ('b0000012-2027-4111-8111-000000000012', 'alex', 'familial', 2, 'Gătim împreună', '🍳', 10, 'assistant', false, 'res-sample-alex-familial-2'),
+  ('b0000013-2027-4111-8111-000000000013', 'alex', 'familial', 3, 'Facem picnicuri', '🌳', 0, 'assistant', false, 'res-sample-alex-familial-3'),
+  ('b0000014-2027-4111-8111-000000000014', 'alex', 'familial', 4, 'Seri de film împreună', '🎬', 15, 'assistant', false, 'res-sample-alex-familial-4'),
+  ('b0000015-2027-4111-8111-000000000015', 'alex', 'familial', 5, 'Creez albumul familiei', '📷', 5, 'assistant', false, 'res-sample-alex-familial-5')
+on conflict (external_id) do nothing;

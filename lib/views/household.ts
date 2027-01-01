@@ -2,20 +2,9 @@ import { ro } from "@/i18n/ro";
 import { parseFontScale } from "@/lib/agent/design";
 import { isCardHidden } from "@/lib/agent/layout";
 import { formatCount } from "@/lib/format/display";
-import { personChip } from "@/lib/people";
-import type {
-  HomeDensity,
-  HomeModel,
-  HomeSticky,
-  HomeStickyColor,
-  Snapshot,
-  SnapshotCard,
-  VisionModel,
-} from "@/lib/state/types";
+import type { Snapshot, SnapshotCard, VisionModel } from "@/lib/state/types";
 import { dateKey, zonedParts } from "@/lib/time/bucharest";
 import { packVisionCards } from "@/lib/views/pack";
-
-const STICKY_COLORS: HomeStickyColor[] = ["butter", "peach", "mint", "sky", "rose", "lemon"];
 
 export function projectVision(snapshot: Snapshot, now: Date, celebration?: string | null): VisionModel {
   const mapped = snapshot.cards
@@ -63,91 +52,6 @@ function freeCell(cards: VisionModel["cards"]): { col: number; row: number } {
     }
   }
   return { col: 3, row: 2 };
-}
-
-export function projectHome(snapshot: Snapshot, now: Date): HomeModel {
-  const todayKey = dateKey(zonedParts(now));
-  const stickies: HomeSticky[] = [];
-
-  const tasks = [...snapshot.tasks].sort(
-    (left, right) => Number(left.done) - Number(right.done) || left.text.localeCompare(right.text, "ro"),
-  );
-  for (const task of tasks) {
-    stickies.push({
-      id: `task-${task.id}`,
-      kind: "task",
-      kindLabel: ro.stickyTask,
-      color: colorOf(task.id, 0),
-      tilt: tiltOf(task.id),
-      text: task.text,
-      done: task.done,
-      meta: task.dueDate ? (task.dueDate === todayKey ? ro.dueToday : task.dueDate) : null,
-      person: personChip(snapshot.config.people, task.assigneeId),
-    });
-  }
-
-  const shopping = [...snapshot.shopping].sort(
-    (left, right) => Number(left.checked) - Number(right.checked) || left.text.localeCompare(right.text, "ro"),
-  );
-  for (const item of shopping) {
-    const unit = item.unit === "l" ? "L" : item.unit;
-    const qty = unit ? `${formatCount(item.qty)} ${unit}` : item.qty === 1 ? null : formatCount(item.qty);
-    const category = item.category || ro.otherCategory;
-    stickies.push({
-      id: `shop-${item.id}`,
-      kind: "shopping",
-      kindLabel: ro.stickyShopping,
-      color: colorOf(item.id, 2),
-      tilt: tiltOf(item.id),
-      text: item.text,
-      done: item.checked,
-      meta: [qty, category].filter(Boolean).join(" · ") || null,
-      person: null,
-    });
-  }
-
-  const messages = [...snapshot.messages].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-  for (const message of messages) {
-    stickies.push({
-      id: `msg-${message.id}`,
-      kind: "message",
-      kindLabel: ro.stickyMessage,
-      color: message.color,
-      tilt: tiltOf(message.id),
-      text: message.text,
-      done: false,
-      meta: message.author,
-      person: null,
-    });
-  }
-
-  const live = stickies.filter((sticky) => !sticky.done);
-  const density = densityOf(live.length || stickies.length);
-
-  return {
-    stickies,
-    density,
-    inboxWaiting: snapshot.inboxWaiting,
-    emptyLabel: stickies.length === 0 ? ro.emptyBoard : null,
-  };
-}
-
-function densityOf(count: number): HomeDensity {
-  if (count <= 6) return "roomy";
-  if (count <= 12) return "cozy";
-  return "packed";
-}
-
-function colorOf(id: string, salt: number): HomeStickyColor {
-  let hash = salt;
-  for (let index = 0; index < id.length; index += 1) hash = (hash * 31 + id.charCodeAt(index)) | 0;
-  return STICKY_COLORS[Math.abs(hash) % STICKY_COLORS.length] ?? "butter";
-}
-
-function tiltOf(id: string): number {
-  let hash = 0;
-  for (let index = 0; index < id.length; index += 1) hash = (hash * 17 + id.charCodeAt(index)) | 0;
-  return (Math.abs(hash) % 7) - 3;
 }
 
 function toCard(card: SnapshotCard, snapshot: Snapshot, now: Date): VisionModel["cards"][number] {

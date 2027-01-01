@@ -26,6 +26,9 @@ import {
   type PersonRow,
   type PriorityRecord,
   type RecapRecord,
+  type ResolutionCategory,
+  type ResolutionPersonId,
+  type ResolutionRecord,
   type ShoppingRecord,
   type Source,
   type SpotlightKind,
@@ -47,6 +50,15 @@ import { isLiveOverlayId, RESERVED_VIEW_IDS } from "@/i18n/ro";
 import { parseVisionDraft, suggestVisionPresentation, type VisionLayoutDraft, type VisionLayoutPlacement } from "@/lib/agent/layout";
 import { ROTATE_CONTROL, type DisplayControl } from "@/lib/remote/hold";
 import { packVisionCards } from "@/lib/views/pack";
+import {
+  FAMILY_PEOPLE,
+  RESOLUTION_SLOTS,
+  RESOLUTION_TEXT_LINE,
+  RESOLUTION_TEXT_MAX,
+  isResolutionCategory,
+  isResolutionPersonId,
+  withFamilyPeople,
+} from "@/lib/resolutions/family";
 import {
   LIVE_CAST_PROXY_MIN_VERSION,
   LIVE_CAST_URL_MIN_VERSION,
@@ -311,6 +323,24 @@ const pinInput = z.object({
 const undoInput = z.object({
   id: z.string().uuid().optional(),
 });
+const resolutionInput = z.object({
+  externalId: z.string().trim().min(1).max(200).describe("Stable idempotency key. The same value updates the existing resolution."),
+  personId: z.enum(["alex", "andreea", "zian"]).describe("Whose board: alex | andreea | zian."),
+  category: z.enum(["personal", "profesional", "familial"]).describe("Column: personal | profesional | familial. Zian profesional is labeled Școală on TV."),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(RESOLUTION_TEXT_MAX)
+    .describe(`Romanian resolution text. Max ${RESOLUTION_TEXT_MAX} characters.`),
+  emoji: z.string().trim().min(1).max(16).optional().describe("Optional emoji shown on the card. Default ⭐."),
+  progress: z.number().int().min(0).max(100).describe("Progress 0–100. 100 marks the card complete."),
+  order: z.number().int().min(1).max(RESOLUTION_SLOTS).optional().describe("Slot 1–5 in that category. Omit to keep the current slot or take the first free one."),
+});
+const resolutionProgressInput = z.object({
+  externalId: z.string().trim().min(1).max(200),
+  progress: z.number().int().min(0).max(100),
+});
 const spotlightInput = z.object({
   externalId: z.string().trim().min(1).max(200),
   title: z.string().trim().min(1).max(200),
@@ -325,14 +355,14 @@ export const TOOL_CATALOG: { name: ToolName; title: string; description: string;
     name: "get_dashboard_state",
     title: "Dashboard state",
     description:
-      "Read views, cards, Momente spotlights, lists, today's events, the recap and the priority before writing. Spotlights power the Momente TV view (view id momente).",
+      "Read views, cards, Momente spotlights, 2027 resolutions, lists, today's events, the recap and the priority before writing. Resolutions power the Acasă TV view (view id home).",
     input: emptyInput,
   },
   {
     name: "get_schema",
     title: "Schemas for Grokbot",
     description:
-      "Return contracts for every rotating view plus design constraints. Prefer get_view_design first when laying out Victorii. Covers Vision cards (grid/tilt/fontScale), Momente spotlights, Acasă post-its. Romanian text ok. Same externalId updates.",
+      "Return contracts for every rotating view plus design constraints. Prefer get_view_design first when laying out Victorii. Covers Vision cards (grid/tilt/fontScale), Momente spotlights, Acasă 2027 resolutions. Romanian text ok. Same externalId updates.",
     input: emptyInput,
   },
   {
@@ -468,6 +498,26 @@ export const TOOL_CATALOG: { name: ToolName; title: string; description: string;
     description: "Soft-delete an assistant-owned Acasă message. Pass id or externalId.",
     input: deleteInput,
   },
+  {
+    name: "upsert_resolution",
+    title: "Upsert 2027 resolution",
+    description:
+      "Create or update one 2027 resolution on Acasă. Params: externalId, personId alex|andreea|zian, category personal|profesional|familial, text (max 26), emoji?, progress 0-100, order? 1-5. Same externalId updates. Max 5 filled slots per person+category. A person appears on TV only after they have at least one resolution. Empty slots stay blank and do not count in averages. Example: {\"externalId\":\"res-alex-carti\",\"personId\":\"alex\",\"category\":\"personal\",\"text\":\"Citesc 12 cărți\",\"emoji\":\"📚\",\"progress\":10,\"order\":1}.",
+    input: resolutionInput,
+  },
+  {
+    name: "set_resolution_progress",
+    title: "Set resolution progress",
+    description:
+      "Update progress 0–100 for an existing resolution. Params: externalId, progress. At 100 the TV card turns green and may play confetti. Locked/manual rows are refused.",
+    input: resolutionProgressInput,
+  },
+  {
+    name: "delete_resolution",
+    title: "Delete resolution",
+    description: "Soft-delete an assistant-owned 2027 resolution. Pass id (uuid) or externalId. Locked/manual rows are refused.",
+    input: deleteInput,
+  },
   { name: "set_metric", title: "Set metric", description: "Set a metric the integrations cannot fetch. A manual metric is left unchanged.", input: metricInput },
   {
     name: "pin_view",
@@ -560,13 +610,16 @@ async function dispatch(store: AgentStore, name: ToolName, args: unknown, now: D
   if (name === "shopping_delete") return deleteShopping(store, args, now);
   if (name === "upsert_message") return upsertMessage(store, args, now);
   if (name === "delete_message") return deleteMessage(store, args, now);
+  if (name === "upsert_resolution") return upsertResolution(store, args);
+  if (name === "set_resolution_progress") return setResolutionProgress(store, args);
+  if (name === "delete_resolution") return deleteResolution(store, args, now);
   if (name === "set_metric") return setMetric(store, args, now);
   if (name === "pin_view") return pinView(store, args, now);
   return undo(store, args, now);
 }
 
 async function stateOf(store: AgentStore, now: Date): Promise<Outcome> {
-  const [views, people, pages, cards, events, tasks, shopping, recaps, priorities, inbox, metrics, spotlights, messages, control] =
+  const [views, peopleRows, pages, cards, events, tasks, shopping, recaps, priorities, inbox, metrics, spotlights, messages, resolutions, control] =
     await Promise.all([
       store.views(),
       store.people(),
@@ -581,6 +634,7 @@ async function stateOf(store: AgentStore, now: Date): Promise<Outcome> {
       store.metrics(),
       store.spotlights(),
       store.messages(),
+      store.resolutions(),
       store.control(),
     ]);
   const parts = zonedParts(now);
@@ -593,12 +647,19 @@ async function stateOf(store: AgentStore, now: Date): Promise<Outcome> {
       state: {
         views,
         pages,
-        people,
+        people: withFamilyPeople(
+          peopleRows.map((person) => ({
+            id: person.id,
+            name: person.name,
+            color: person.color ?? FAMILY_PEOPLE.find((item) => item.id === person.id)?.color ?? "#7AA7FF",
+          })),
+        ),
         cards: active(cards).map(publicCard),
         spotlights: active(spotlights).map(publicSpotlight),
         tasks: active(tasks).map(publicTask),
         shopping: active(shopping).map(publicShopping),
         messages: active(messages).map(publicMessage),
+        resolutions: active(resolutions).map(publicResolution),
         eventsToday: active(events).filter((event) => new Date(event.endsAt).getTime() > start && new Date(event.startsAt).getTime() < end),
         recap: liveRecap(recaps, now),
         priority: livePriority(priorities, now),
@@ -740,9 +801,44 @@ function schemaOf(): Outcome {
           viewId: "home",
           labelRo: "Acasă",
           description:
-            "TV post-it board mixing open tasks, grocery items, and family messages. Romanian text ok. Empty Acasă (no open tasks, no shopping, no messages) is skipped in rotation.",
-          stickyColors: ["butter", "peach", "mint", "sky", "rose", "lemon"],
+            "TV board Rezoluțiile noastre 2027. A person appears only when they have at least one resolution; people with zero are skipped. Rotation is ~40s among visible people inside the home slot. If nobody has a resolution, TV shows “Rezoluțiile vin în curând 🎆”. Three columns × 5 slots. Empty slots stay blank and do not count in averages. Tasks, shopping, and messages stay in the database and keep their MCP tools; they no longer appear on the TV home view.",
+          textLimit: {
+            perLine: RESOLUTION_TEXT_LINE,
+            max: RESOLUTION_TEXT_MAX,
+            note: "Hard max 26 characters.",
+          },
+          people: FAMILY_PEOPLE.map((person) => ({ id: person.id, name: person.name, emoji: person.emoji })),
+          categories: ["personal", "profesional", "familial"],
+          slotsPerCategory: RESOLUTION_SLOTS,
           tools: {
+            upsert_resolution: {
+              params: {
+                externalId: "string, required, stable idempotency key",
+                personId: "alex | andreea | zian",
+                category: "personal | profesional | familial (Zian profesional shows as Școală)",
+                text: `string, required, max ${RESOLUTION_TEXT_MAX} characters`,
+                emoji: "optional emoji",
+                progress: "integer 0–100",
+                order: "optional slot 1–5",
+              },
+              example: {
+                externalId: "res-alex-carti",
+                personId: "alex",
+                category: "personal",
+                text: "Citesc 12 cărți",
+                emoji: "📚",
+                progress: 10,
+                order: 1,
+              },
+            },
+            set_resolution_progress: {
+              params: { externalId: "string, required", progress: "integer 0–100" },
+              example: { externalId: "res-alex-carti", progress: 40 },
+            },
+            delete_resolution: {
+              params: { id: "uuid optional", externalId: "string optional — pass one of them" },
+              example: { externalId: "res-alex-carti" },
+            },
             upsert_task: {
               params: {
                 externalId: "string, required, stable idempotency key",
@@ -799,7 +895,10 @@ function schemaOf(): Outcome {
               example: { externalId: "msg-cina" },
             },
           },
-          clearSamples: "Seeded sample message external id: msg-welcome. Call delete_message to clear it.",
+          listsStillAvailable:
+            "Tasks, shopping, and messages are unchanged: upsert_task/delete_task, shopping_add/shopping_check/shopping_delete, upsert_message/delete_message.",
+          clearSamples:
+            "Seeded sample external ids start with res-sample-. Call delete_resolution on those to clear Cast samples. Sample message external id msg-welcome can still be removed with delete_message.",
         },
         rules: [
           "A win or progress item needs evidence such as task:done:<id> or event:<id>.",
@@ -809,7 +908,8 @@ function schemaOf(): Outcome {
           "Momente spotlights use upsert_spotlight / delete_spotlight. Day countdown is Bucharest calendar days, not hours.",
           "Victorii photo cards: kind=photo + image_url (HTTPS). Server stores into the private photos bucket. Pass grid/tilt/fontScale/hidden for layout.",
           "Victorii multi-card: preview_layout (PNG 1280×720) → publish_layout. Overlaps auto-pack. autoSize sizes from message length.",
-          "Acasă post-its: tasks via upsert_task/delete_task, groceries via shopping_add/shopping_check/shopping_delete, messages via upsert_message/delete_message.",
+          "Acasă 2027 resolutions: upsert_resolution / set_resolution_progress / delete_resolution. A person appears only with at least one resolution. Empty slots do not count in averages. Text max 26.",
+          "Tasks, shopping, and messages stay available via upsert_task/delete_task, shopping_add/shopping_check/shopping_delete, upsert_message/delete_message, but they no longer appear on the TV home view.",
           "Call get_view_design (or get_schema.design) before editing a view. Stay inside constraints — no free-form HTML.",
           "Custom pages: upsert_page / delete_page. Live TV: start_live_channel / stop_live_channel (aliases start_antena3_live / stop_antena3_live) only when Alex asks — never default rotation.",
         ],
@@ -1536,6 +1636,87 @@ async function deleteShopping(store: AgentStore, args: unknown, now: Date): Prom
   return done(success(first, warnings), { shopping: previous });
 }
 
+async function ensureFamilyPeople(store: AgentStore): Promise<{ id: string; name: string; color: string }[] | null> {
+  const current = await store.people();
+  const mapped = current.map((person) => ({
+    id: person.id,
+    name: person.name,
+    color: person.color ?? FAMILY_PEOPLE.find((item) => item.id === person.id)?.color ?? "#7AA7FF",
+  }));
+  const next = withFamilyPeople(mapped);
+  if (next.length === mapped.length) return null;
+  await store.putPeople(next);
+  return mapped;
+}
+
+async function upsertResolution(store: AgentStore, args: unknown): Promise<Outcome> {
+  const input = read(resolutionInput, args);
+  if (!input.ok) return input.outcome;
+  const previousPeople = await ensureFamilyPeople(store);
+  const rows = await store.resolutions();
+  const existing = rows.find((row) => row.externalId === input.value.externalId) ?? null;
+  const locked = handLock(existing, "resolution");
+  if (locked) return no(locked);
+  const personId = input.value.personId as ResolutionPersonId;
+  const category = input.value.category as ResolutionCategory;
+  if (!isResolutionPersonId(personId) || !isResolutionCategory(category)) return no("personId or category is not valid");
+  const live = active(rows).filter((row) => row.id !== existing?.id);
+  let slot = input.value.order ?? existing?.slot ?? 0;
+  if (!slot) {
+    const taken = new Set(live.filter((row) => row.personId === personId && row.category === category).map((row) => row.slot));
+    slot = [1, 2, 3, 4, 5].find((item) => !taken.has(item)) ?? 0;
+  }
+  if (slot < 1 || slot > RESOLUTION_SLOTS) return no("that category already has 5 resolutions");
+  const clash = live.find((row) => row.personId === personId && row.category === category && row.slot === slot);
+  if (clash) return no("that slot is already filled");
+  const warnings: string[] = [];
+  const row: ResolutionRecord = {
+    id: existing?.id ?? crypto.randomUUID(),
+    personId,
+    category,
+    slot,
+    text: input.value.text,
+    emoji: input.value.emoji === undefined ? (existing?.emoji ?? "⭐") : input.value.emoji,
+    progress: input.value.progress,
+    source: "assistant",
+    locked: false,
+    externalId: input.value.externalId,
+    deletedAt: null,
+  };
+  await store.putResolution(row);
+  return done(success(row.id, warnings), {
+    resolutions: existing ? [copy(existing)] : undefined,
+    people: previousPeople ?? undefined,
+    drop: existing ? undefined : { resolutions: [row.id] },
+  });
+}
+
+async function setResolutionProgress(store: AgentStore, args: unknown): Promise<Outcome> {
+  const input = read(resolutionProgressInput, args);
+  if (!input.ok) return input.outcome;
+  const rows = await store.resolutions();
+  const existing = rows.find((row) => row.externalId === input.value.externalId && !row.deletedAt) ?? null;
+  if (!existing) return no("that resolution was not found");
+  const locked = handLock(existing, "resolution");
+  if (locked) return no(locked);
+  await store.putResolution({ ...existing, progress: input.value.progress, source: "assistant", locked: false });
+  return done(success(existing.id), { resolutions: [copy(existing)] });
+}
+
+async function deleteResolution(store: AgentStore, args: unknown, now: Date): Promise<Outcome> {
+  const input = read(deleteInput, args);
+  if (!input.ok) return input.outcome;
+  if (!input.value.id && !input.value.externalId) return no("id or externalId is required");
+  const rows = await store.resolutions();
+  const existing = rows.find((row) => row.id === input.value.id || row.externalId === input.value.externalId) ?? null;
+  if (!existing) return no("that resolution was not found");
+  if (existing.deletedAt) return done(success(existing.id, ["already removed"]), null);
+  const locked = handLock(existing, "resolution");
+  if (locked) return no(locked);
+  await store.putResolution({ ...existing, deletedAt: now.toISOString() });
+  return done(success(existing.id), { resolutions: [copy(existing)] });
+}
+
 async function upsertMessage(store: AgentStore, args: unknown, now: Date): Promise<Outcome> {
   const input = read(messageInput, args);
   if (!input.ok) return input.outcome;
@@ -1960,6 +2141,7 @@ async function handKeeps(store: AgentStore, body: UndoBody): Promise<string | nu
     [store.metrics(), idsOf(body.metrics, body.drop?.metrics)],
     [store.spotlights(), idsOf(body.spotlights, body.drop?.spotlights)],
     [store.messages(), idsOf(body.messages, body.drop?.messages)],
+    [store.resolutions(), idsOf(body.resolutions, body.drop?.resolutions)],
   ];
   for (const [loaded, ids] of checks) {
     if (ids.length === 0) continue;
@@ -2158,6 +2340,21 @@ function publicShopping(item: ShoppingRecord) {
   };
 }
 
+function publicResolution(row: ResolutionRecord) {
+  return {
+    id: row.id,
+    externalId: row.externalId,
+    personId: row.personId,
+    category: row.category,
+    order: row.slot,
+    text: row.text,
+    emoji: row.emoji,
+    progress: row.progress,
+    source: row.source,
+    locked: row.locked,
+  };
+}
+
 function publicMessage(row: MessageRecord) {
   return {
     id: row.id,
@@ -2214,6 +2411,8 @@ function mergeUndo(left: UndoBody, right: UndoBody): UndoBody {
     metrics: [...(left.metrics ?? []), ...(right.metrics ?? [])],
     spotlights: [...(left.spotlights ?? []), ...(right.spotlights ?? [])],
     messages: [...(left.messages ?? []), ...(right.messages ?? [])],
+    resolutions: [...(left.resolutions ?? []), ...(right.resolutions ?? [])],
+    people: right.people ?? left.people,
     drop: Object.values(drop).some((ids) => ids && ids.length > 0) ? drop : undefined,
     control: right.control ?? left.control,
     expectControl: right.expectControl ?? left.expectControl,
@@ -2279,6 +2478,8 @@ function done(result: ToolResult, undo: UndoBody | null): Outcome {
     !undo.metrics?.length &&
     !undo.spotlights?.length &&
     !undo.messages?.length &&
+    !undo.resolutions?.length &&
+    !undo.people &&
     !undo.drop &&
     !undo.control
   ) {

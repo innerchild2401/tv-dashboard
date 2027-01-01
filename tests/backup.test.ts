@@ -11,6 +11,7 @@ const TABLES = [
   "events",
   "shopping_items",
   "messages",
+  "resolutions",
   "recaps",
   "inbox_items",
   "ideas",
