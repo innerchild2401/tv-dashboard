@@ -3,6 +3,7 @@ import { createServiceClient, databaseConfigured } from "@/lib/db/server";
 import { signPhotoMap } from "@/lib/photos/access";
 import { hasRemoteMemory, memorySnapshot } from "@/lib/remote/memory";
 import { cardSchema, configSchema } from "@/lib/schemas";
+import { withFamilyPeople } from "@/lib/resolutions/family";
 import { sampleConfig } from "@/lib/seed/sample-config";
 import { sampleSnapshot } from "@/lib/state/sample";
 import type { Snapshot, SnapshotCard, SnapshotMetric, SnapshotPriority } from "@/lib/state/types";
@@ -35,6 +36,7 @@ async function loadDatabaseSnapshot(now: Date): Promise<Snapshot> {
     tasksResult,
     shoppingResult,
     messagesResult,
+    resolutionsResult,
     cardsResult,
     spotlightsResult,
     recapsResult,
@@ -57,6 +59,13 @@ async function loadDatabaseSnapshot(now: Date): Promise<Snapshot> {
       .select("id, text, author, color, created_at")
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("resolutions")
+      .select("id, person_id, category, slot, text, emoji, progress, external_id")
+      .is("deleted_at", null)
+      .order("person_id")
+      .order("category")
+      .order("slot"),
     supabase
       .from("cards")
       .select("id, view_id, kind, title, body, color, tilt, grid_col, grid_row, grid_col_span, grid_row_span, expires_at, pinned, source, locked, external_id, data")
@@ -89,6 +98,7 @@ async function loadDatabaseSnapshot(now: Date): Promise<Snapshot> {
     tasksResult.error ||
     shoppingResult.error ||
     messagesResult.error ||
+    resolutionsResult.error ||
     cardsResult.error ||
     spotlightsResult.error ||
     recapsResult.error ||
@@ -109,7 +119,9 @@ async function loadDatabaseSnapshot(now: Date): Promise<Snapshot> {
     location: configResult.data?.location,
     rules: configResult.data?.rules,
   });
-  const config = parsedConfig.success ? parsedConfig.data : configSchema.parse(sampleConfig);
+  const config = parsedConfig.success
+    ? { ...parsedConfig.data, people: withFamilyPeople(parsedConfig.data.people) }
+    : configSchema.parse(sampleConfig);
 
   const cards: SnapshotCard[] = [];
   for (const row of cardsResult.data ?? []) {
@@ -199,6 +211,22 @@ async function loadDatabaseSnapshot(now: Date): Promise<Snapshot> {
       color: row.color,
       createdAt: row.created_at,
     })),
+    resolutions: (resolutionsResult.data ?? []).flatMap((row) => {
+      if (row.person_id !== "alex" && row.person_id !== "andreea" && row.person_id !== "zian") return [];
+      if (row.category !== "personal" && row.category !== "profesional" && row.category !== "familial") return [];
+      return [
+        {
+          id: row.id,
+          personId: row.person_id,
+          category: row.category,
+          slot: row.slot,
+          text: row.text,
+          emoji: row.emoji,
+          progress: row.progress,
+          externalId: row.external_id,
+        },
+      ];
+    }),
     cards,
     spotlights: (spotlightsResult.data ?? []).map((row) => ({
       id: row.id,

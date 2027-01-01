@@ -7,6 +7,7 @@ import { readControl } from "@/lib/remote/store";
 import { buildTvState } from "@/lib/state/build";
 import { loadSnapshot } from "@/lib/state/load";
 import { sampleSnapshot } from "@/lib/state/sample";
+import { isResolutionPersonId } from "@/lib/resolutions/family";
 import { parseViewId } from "@/lib/tv/session";
 import "./tv.css";
 
@@ -27,10 +28,12 @@ const TV_FONT_PRELOADS = [
 export default async function TvPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string | string[]; view?: string | string[] }>;
+  searchParams: Promise<{ token?: string | string[]; view?: string | string[]; person?: string | string[] }>;
 }) {
   const params = await searchParams;
   const token = readParam(params.token);
+  const personParam = readParam(params.person);
+  const homePerson = isResolutionPersonId(personParam) ? personParam : null;
   const auth = authorizeTv(token);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   if (!auth.ok) {
@@ -60,7 +63,12 @@ export default async function TvPage({
       ))}
       {/* Raw classic script in SSR HTML so DashCast gets a clock even if React never mounts. */}
       <script src="/tv-tick.js" nonce={nonce} />
-      <TvScreen initial={buildTvState(snapshot, now, preview, control)} token={token} realtime={realtimeClientConfig()} />
+      <TvScreen
+        initial={buildTvState(snapshot, now, preview, control)}
+        token={token}
+        realtime={realtimeClientConfig()}
+        homePerson={homePerson}
+      />
     </>
   );
 }

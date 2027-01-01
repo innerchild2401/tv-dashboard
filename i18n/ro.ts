@@ -10,6 +10,11 @@ export const ro = {
     vision: "Victorii",
     home: "Acasă",
   },
+  resolutionsTitle: "Rezoluțiile noastre 2027",
+  resolutionsProgress: "progres în 2027",
+  resolutionsCheer: "Pas cu pas, împreună! 💪",
+  resolutionsEmpty: "Rezoluțiile vin în curând 🎆",
+  resolutionsSample: "exemplu",
   momenteEmpty: "Niciun moment apropiat",
   momenteMore: "mai multe",
   spotlightKinds: {

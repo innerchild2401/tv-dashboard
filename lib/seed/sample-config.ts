@@ -17,7 +17,11 @@ export const sampleConfig = {
     accent: "teal",
     fonts: { body: "Inter", display: "Space Grotesk" },
   },
-  people: [{ id: "alex" as const, name: "Alex", color: "#7AA7FF" }],
+  people: [
+    { id: "alex" as const, name: "Alex", color: "#F5C542" },
+    { id: "andreea" as const, name: "Andreea", color: "#FF6BB5" },
+    { id: "zian" as const, name: "Zian", color: "#3DDC97" },
+  ],
   views: [
     equal("today" as ViewId, 1),
     equal("week" as ViewId, 2),

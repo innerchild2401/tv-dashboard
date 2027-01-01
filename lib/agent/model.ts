@@ -29,6 +29,9 @@ export const TOOL_NAMES = [
   "shopping_delete",
   "upsert_message",
   "delete_message",
+  "upsert_resolution",
+  "set_resolution_progress",
+  "delete_resolution",
   "set_metric",
   "pin_view",
   "undo",
@@ -43,6 +46,8 @@ export type CardKind = "photo" | "affirmation" | "countdown" | "word" | "progres
 export type SpotlightKind = "trip" | "competition" | "deadline" | "other";
 export type Palette = "sand" | "coral" | "lilac" | "mint" | "sky" | "pink";
 export type MessageColor = "butter" | "peach" | "mint" | "sky" | "rose" | "lemon";
+export type ResolutionPersonId = "alex" | "andreea" | "zian";
+export type ResolutionCategory = "personal" | "profesional" | "familial";
 export type InboxStatus = "new" | "routed" | "needs_review";
 
 export type ToolResult = {
@@ -186,6 +191,20 @@ export type SpotlightRecord = {
   deletedAt: string | null;
 };
 
+export type ResolutionRecord = {
+  id: string;
+  personId: ResolutionPersonId;
+  category: ResolutionCategory;
+  slot: number;
+  text: string;
+  emoji: string | null;
+  progress: number;
+  source: Source;
+  locked: boolean;
+  externalId: string | null;
+  deletedAt: string | null;
+};
+
 export type MessageRecord = {
   id: string;
   text: string;
@@ -210,9 +229,11 @@ export type UndoBody = {
   metrics?: MetricRecord[];
   spotlights?: SpotlightRecord[];
   messages?: MessageRecord[];
+  resolutions?: ResolutionRecord[];
+  people?: { id: string; name: string; color: string }[];
   drop?: Partial<
     Record<
-      "cards" | "events" | "tasks" | "shopping" | "recaps" | "priorities" | "inbox" | "ideas" | "metrics" | "spotlights" | "messages",
+      "cards" | "events" | "tasks" | "shopping" | "recaps" | "priorities" | "inbox" | "ideas" | "metrics" | "spotlights" | "messages" | "resolutions",
       string[]
     >
   >;
@@ -243,7 +264,7 @@ export type AuditSummary = {
 };
 
 export type ViewRow = { id: string; enabled: boolean; order: number; dwellSeconds: number; weight: number };
-export type PersonRow = { id: string; name: string };
+export type PersonRow = { id: string; name: string; color?: string };
 
 export interface AgentStore {
   countRecent(now: Date): Promise<number>;
@@ -254,6 +275,7 @@ export interface AgentStore {
   applyUndo(body: UndoBody, now: Date): Promise<void>;
   views(): Promise<ViewRow[]>;
   people(): Promise<PersonRow[]>;
+  putPeople(people: { id: string; name: string; color: string }[]): Promise<void>;
   pages(): Promise<{ id: string; title: string; body: string }[]>;
   putPagesAndViews(input: {
     pages: { id: string; title: string; body: string }[];
@@ -283,6 +305,8 @@ export interface AgentStore {
   putSpotlight(row: SpotlightRecord): Promise<void>;
   messages(): Promise<MessageRecord[]>;
   putMessage(row: MessageRecord): Promise<void>;
+  resolutions(): Promise<ResolutionRecord[]>;
+  putResolution(row: ResolutionRecord): Promise<void>;
   control(): Promise<DisplayControl>;
   putControl(control: DisplayControl): Promise<void>;
   saveImage(bytes: Uint8Array, type: ImageKind): Promise<string>;

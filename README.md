@@ -281,7 +281,7 @@ On `upsert_card` pass layout knobs: `grid` `{col,row,colSpan?,rowSpan?}` (spans 
 
 Momente (view id `momente`) shows countdown spotlights — all active items up to 12, with gallery/packed layouts for 7+. Call `get_schema` / `get_view_design` for the contract, or use `upsert_spotlight` / `delete_spotlight`. Countdown is whole Europe/Bucharest calendar days until `startsAt` (0 = azi). Seeded samples use `spotlight-vacanta-sample` and `spotlight-deadline-sample`; delete those external ids to clear them.
 
-Acasă (view id `home`) is a post-it board of tasks, grocery items, and family messages. Call `get_schema` for `schema.home`, or use `upsert_task` / `delete_task`, `shopping_add` / `shopping_check` / `shopping_delete`, and `upsert_message` / `delete_message`. Message colors are `butter | peach | mint | sky | rose | lemon`. Seeded sample message external id: `msg-welcome`.
+Acasă (view id `home`) is **Rezoluțiile noastre 2027**. A person appears only when they have at least one resolution; people with zero are skipped. Visible people rotate about 40 seconds each inside the home slot. If nobody has a resolution, the TV shows `Rezoluțiile vin în curând 🎆`. Call `get_schema` for `schema.home`, or use `upsert_resolution` / `set_resolution_progress` / `delete_resolution`. Text max is 26 characters. Empty slots stay blank and do not count in averages. Tasks, shopping, and messages keep `upsert_task` / `delete_task`, `shopping_add` / `shopping_check` / `shopping_delete`, and `upsert_message` / `delete_message`; they no longer appear on the TV home view. Seeded sample resolution external ids start with `res-sample-`. Initially only Alex’s 15 sample resolutions are seeded.
 
 ### Custom pages (rotation)
 

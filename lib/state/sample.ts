@@ -1,5 +1,6 @@
 import { sampleConfig } from "@/lib/seed/sample-config";
 import { sampleCards, sampleMessages, sampleRecap, sampleShopping, sampleTasks } from "@/lib/seed/sample-board";
+import { sampleResolutions } from "@/lib/seed/sample-resolutions";
 import { sampleMetrics } from "@/lib/seed/sample-metrics";
 import { sampleSpotlights } from "@/lib/seed/sample-spotlights";
 import { sampleSchedule } from "@/lib/today/schedule";
@@ -29,6 +30,7 @@ export function sampleSnapshot(now: Date): Snapshot {
     })),
     shopping: sampleShopping,
     messages: sampleMessages,
+    resolutions: sampleResolutions,
     cards: sampleCards(now),
     spotlights: sampleSpotlights(now),
     recap: {

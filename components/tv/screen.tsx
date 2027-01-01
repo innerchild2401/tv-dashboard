@@ -11,6 +11,7 @@ import { WeekView } from "@/components/views/week-view";
 import { isLiveOverlayId, ro } from "@/i18n/ro";
 import { isOverlayView } from "@/lib/remote/hold";
 import type { TvState } from "@/lib/state/types";
+import type { ResolutionPersonId } from "@/lib/resolutions/family";
 import { tvFitScale } from "@/lib/tv/fit";
 import {
   LIVE_EXIT_POLL_MS,
@@ -39,10 +40,12 @@ export function TvScreen({
   initial,
   token,
   realtime,
+  homePerson = null,
 }: {
   initial: TvState;
   token: string;
   realtime: { url: string; anonKey: string; channel: string } | null;
+  homePerson?: ResolutionPersonId | null;
 }) {
   const [state, setState] = useState(initial);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -332,6 +335,10 @@ export function TvScreen({
                 void abandonLive(reason);
               }}
             />
+          ) : shown.currentView === "home" && shown.home && !shown.quiet ? (
+            <div className="tv-canvas tv-canvas-bare">
+              <HomeView view={shown.home} forcedPerson={homePerson} />
+            </div>
           ) : (
             <Chrome chrome={shown.chrome} dwellLabel={dwellLabel} holdFixed={holdFixed}>
               <ViewBody state={shown} />

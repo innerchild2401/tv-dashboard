@@ -16,6 +16,7 @@ import {
   type PersonRow,
   type PriorityRecord,
   type RecapRecord,
+  type ResolutionRecord,
   type ShoppingRecord,
   type SpotlightRecord,
   type TaskRecord,
@@ -40,6 +41,8 @@ type Bag = {
   metrics: MetricRecord[];
   spotlights: SpotlightRecord[];
   messages: MessageRecord[];
+  resolutions: ResolutionRecord[];
+  people: { id: string; name: string; color: string }[];
   control: DisplayControl;
   views: ViewRow[];
   pages: PageRow[];
@@ -61,6 +64,8 @@ export class MemoryStore implements AgentStore {
     metrics: [],
     spotlights: [],
     messages: [],
+    resolutions: [],
+    people: sampleConfig.people.map((person) => ({ ...person })),
     control: { ...ROTATE_CONTROL },
     views: sampleConfig.views.map((view) => ({ ...view })),
     pages: [],
@@ -128,6 +133,8 @@ export class MemoryStore implements AgentStore {
     for (const metric of body.metrics ?? []) this.replace(this.bag.metrics, metric);
     for (const spotlight of body.spotlights ?? []) this.replace(this.bag.spotlights, spotlight);
     for (const message of body.messages ?? []) this.replace(this.bag.messages, message);
+    for (const resolution of body.resolutions ?? []) this.replace(this.bag.resolutions, resolution);
+    if (body.people) this.bag.people = copy(body.people);
     this.drop(this.bag.cards, body.drop?.cards, now);
     this.drop(this.bag.events, body.drop?.events, now);
     this.drop(this.bag.tasks, body.drop?.tasks, now);
@@ -139,6 +146,7 @@ export class MemoryStore implements AgentStore {
     this.drop(this.bag.metrics, body.drop?.metrics, now);
     this.drop(this.bag.spotlights, body.drop?.spotlights, now);
     this.drop(this.bag.messages, body.drop?.messages, now);
+    this.drop(this.bag.resolutions, body.drop?.resolutions, now);
     if (body.control) this.bag.control = copy(body.control);
     if (body.config) {
       this.bag.views = copy(body.config.views);
@@ -151,7 +159,11 @@ export class MemoryStore implements AgentStore {
   }
 
   async people(): Promise<PersonRow[]> {
-    return sampleConfig.people.map((person) => ({ id: person.id, name: person.name }));
+    return this.bag.people.map((person) => ({ id: person.id, name: person.name, color: person.color }));
+  }
+
+  async putPeople(people: { id: string; name: string; color: string }[]): Promise<void> {
+    this.bag.people = copy(people);
   }
 
   async pages(): Promise<PageRow[]> {
@@ -257,6 +269,14 @@ export class MemoryStore implements AgentStore {
 
   async putMessage(row: MessageRecord): Promise<void> {
     this.replace(this.bag.messages, row);
+  }
+
+  async resolutions(): Promise<ResolutionRecord[]> {
+    return copy(this.bag.resolutions);
+  }
+
+  async putResolution(row: ResolutionRecord): Promise<void> {
+    this.replace(this.bag.resolutions, row);
   }
 
   async control(): Promise<DisplayControl> {

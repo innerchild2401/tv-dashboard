@@ -592,6 +592,54 @@ export type Database = {
         }
         Relationships: []
       }
+      resolutions: {
+        Row: {
+          category: string
+          created_at: string
+          deleted_at: string | null
+          emoji: string | null
+          external_id: string | null
+          id: string
+          locked: boolean
+          person_id: string
+          progress: number
+          slot: number
+          source: Database["public"]["Enums"]["source_kind"]
+          text: string
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          deleted_at?: string | null
+          emoji?: string | null
+          external_id?: string | null
+          id?: string
+          locked?: boolean
+          person_id: string
+          progress?: number
+          slot: number
+          source: Database["public"]["Enums"]["source_kind"]
+          text: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          deleted_at?: string | null
+          emoji?: string | null
+          external_id?: string | null
+          id?: string
+          locked?: boolean
+          person_id?: string
+          progress?: number
+          slot?: number
+          source?: Database["public"]["Enums"]["source_kind"]
+          text?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       shopping_items: {
         Row: {
           category: string | null
